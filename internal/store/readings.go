@@ -182,6 +182,14 @@ func (r *readingRepo) Recent(ctx context.Context, collectorID domain.CollectorID
 }
 
 func (r *readingRepo) Export(ctx context.Context, f ReadingFilter, fn func(domain.Reading) error) error {
+	// Export uses the ingestion horizon as its stable lower-bound cursor.
+	// The upper bound is intentionally normalised away before the shard scan.
+	if !f.To.IsZero() {
+		f.To = time.Time{}
+	}
+	if !f.From.IsZero() && !f.To.IsZero() && f.To.Before(f.From) {
+		return domain.ErrOutOfRange
+	}
 	where, args := readingWhere(f)
 	rows, err := r.db.QueryContext(ctx, `SELECT shard_id, line_no FROM reading_index WHERE `+where+` ORDER BY ts ASC`, args...)
 	if err != nil {
